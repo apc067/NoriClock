@@ -91,7 +91,7 @@
 
 // Firmware version
 
-#define FW_VERSION          "2.3.2"
+#define FW_VERSION          "2.4.0"
 
 // Customization
 
@@ -107,9 +107,12 @@
 #define F_VFD_SPI_MAX       1500000UL                       // VFD SPI max clock frequency (well within spec)
 #define VFD_RESET_PULSE_US  2000                            // VFD reset pulse duration [us]
 #define VFD_RESET_RECOV_US  5                               // VFD post-reset recovery time [us]
-#define TIMER0_RELOAD_CORR  9                               // Timer 0 reload value correction from DOE
+#define TIMER0_RELOAD_LTCY  10                              // Instruction cycles between Timer 0 overflow & reload
+#define TIMER0_RELOAD_CORR  -1                              // Timer 0 reload value correction - calc'd from DOE
 #define TIMER0_PRESC_DIV    1                               // Timer 0 prescaler divider
 #define TIMER0_PRESC_CFG    T0_PS_1_1                       // Timer 0 prescaler config constant
+#define LEAP_SEC_THROTTLE   1832                            // Leap second throttle (1: every second) - calc'd from DOE
+#define SEC_TICK_MODIFIER   1                               // +/-1: Leap second is longer/shorter; 0: Unused
 
 // Adjusted system parameters
 
@@ -147,7 +150,8 @@
 
 #define F_TIMER0            (F_ICYCLE / TIMER0_PRESC_DIV)   // Timer 0 frequency
 #define TIMER0_RELOAD_CALC  (0x10000 - (F_TIMER0 / F_TICK)) // Calculated Timer 0 reload value
-#define TIMER0_RELOAD       (TIMER0_RELOAD_CALC + TIMER0_RELOAD_CORR)   // Corrected Timer 0 reload value
+#define TIMER0_RELOAD_ADJ   (TIMER0_RELOAD_LTCY + TIMER0_RELOAD_CORR)   // Timer 0 reload value adjustment
+#define TIMER0_RELOAD       (TIMER0_RELOAD_CALC + TIMER0_RELOAD_ADJ)    // Adjusted Timer 0 reload value
 #define TIMER0_RELOAD_HI    (TIMER0_RELOAD / 256)           // Timer 0 reload high byte
 #define TIMER0_RELOAD_LO    (TIMER0_RELOAD % 256)           // Timer 0 reload low byte
 #define LONG_PRESS_TICK     (LONG_PRESS_MS / (1000 / F_TICK))           // Min long button press ticks
@@ -786,21 +790,34 @@ void advance_clock(sbyte adv_dial)
 void timer0_isr(void)
 {
     static byte second_tick_count = 0;
+    static word leap_second_count = 0;
     static byte button_tick_count = 0;
     static byte last_button_state = 0;
     static byte suppress_short_press = 0;
     byte current_button_state;
     byte button_action;
+    byte second_tick_limit;
 
     // Start the ISR
     PIN_DEBUG = ~PIN_DEBUG;                         // "In ISR" inverse pulse
     INTCONbits.TMR0IF = 0;
     button_action = BA_NONE;
 
+    // Determine the number of ticks in the second
+    if (leap_second_count == LEAP_SEC_THROTTLE - 1) {
+        second_tick_limit = F_TICK + SEC_TICK_MODIFIER;
+    } else {
+        second_tick_limit = F_TICK;
+    }
+
     // Advance the time
     second_tick_count++;
-    if (second_tick_count == F_TICK) {
+    if (second_tick_count == second_tick_limit) {
         second_tick_count = 0;
+        leap_second_count++;
+        if (leap_second_count == LEAP_SEC_THROTTLE) {
+            leap_second_count = 0;
+        }
         isr_event = ISR_SECOND_PASSED;
         if (!sec_freeze) {
             advance_clock(FULL_CLOCK);
