@@ -107,10 +107,10 @@
 #define F_VFD_SPI_MAX       1500000UL                       // VFD SPI max clock frequency (well within spec)
 #define VFD_RESET_PULSE_US  2000                            // VFD reset pulse duration [us]
 #define VFD_RESET_RECOV_US  5                               // VFD post-reset recovery time [us]
-#define TIMER0_RELOAD_LTCY  10                              // Instruction cycles between Timer 0 overflow & reload
-#define TIMER0_RELOAD_CORR  -1                              // Timer 0 reload value correction - calc'd from DOE
 #define TIMER0_PRESC_DIV    1                               // Timer 0 prescaler divider
 #define TIMER0_PRESC_CFG    T0_PS_1_1                       // Timer 0 prescaler config constant
+#define TIMER0_COUNT_CORR   1                               // Timer 0 count correction - calc'd from DOE
+#define TIMER0_RELOAD_LTCY  10                              // Instruction cycles between Timer 0 overflow & reload
 #define LEAP_SEC_THROTTLE   1832                            // Leap second throttle (1: every second) - calc'd from DOE
 #define SEC_TICK_MODIFIER   1                               // +/-1: Leap second is longer/shorter; 0: Unused
 
@@ -148,13 +148,14 @@
 
 // Timer-related calculations
 
-#define F_TIMER0            (F_ICYCLE / TIMER0_PRESC_DIV)   // Timer 0 frequency
-#define TIMER0_RELOAD_CALC  (0x10000 - (F_TIMER0 / F_TICK)) // Calculated Timer 0 reload value
-#define TIMER0_RELOAD_ADJ   (TIMER0_RELOAD_LTCY + TIMER0_RELOAD_CORR)   // Timer 0 reload value adjustment
-#define TIMER0_RELOAD       (TIMER0_RELOAD_CALC + TIMER0_RELOAD_ADJ)    // Adjusted Timer 0 reload value
-#define TIMER0_RELOAD_HI    (TIMER0_RELOAD / 256)           // Timer 0 reload high byte
-#define TIMER0_RELOAD_LO    (TIMER0_RELOAD % 256)           // Timer 0 reload low byte
-#define LONG_PRESS_TICK     (LONG_PRESS_MS / (1000 / F_TICK))           // Min long button press ticks
+#define F_TIMER0            (F_ICYCLE / TIMER0_PRESC_DIV)           // Timer 0 [prescaled] clock frequency
+#define TIMER0_COUNT        (F_TIMER0 / F_TICK)                     // Timer 0 theoretical counter divider
+#define TIMER0_COUNT_ADJ    (TIMER0_COUNT + TIMER0_COUNT_CORR)      // Timer 0 adjusted counter divider
+#define TIMER0_COUNT_REQD   (TIMER0_COUNT_ADJ - TIMER0_RELOAD_LTCY) // Timer 0 required count (discount reload latency)
+#define TIMER0_RELOAD       (0x10000 - TIMER0_COUNT_REQD)           // Timer 0 reload value
+#define TIMER0_RELOAD_HI    (TIMER0_RELOAD / 256)                   // Timer 0 reload high byte
+#define TIMER0_RELOAD_LO    (TIMER0_RELOAD % 256)                   // Timer 0 reload low byte
+#define LONG_PRESS_TICK     (LONG_PRESS_MS / (1000 / F_TICK))       // Min long button press ticks
 
 // Clock-related definitions
 
